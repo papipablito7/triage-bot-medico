@@ -8,3 +8,6 @@ __pycache__/
 
 # Variables de entorno (Contraseñas y API Keys - ESTO ES VITAL)
 .env
+
+# Base de datos local
+*.db
