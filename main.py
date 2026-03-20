@@ -1,5 +1,5 @@
 import os
-from fastapi import FastAPI, Depends, Request, Response, Query
+from fastapi import FastAPI, Depends, Request, Response, Query, Body
 from sqlalchemy.orm import Session
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -77,8 +77,8 @@ def verify_webhook(
 
 # 2. Endpoint de Recepción (Meta lo llama cada vez que un paciente escribe)
 @app.post("/webhook")
-async def receive_whatsapp_message(request: Request, db: Session = Depends(get_db)):
-    body = await request.json()
+async def receive_whatsapp_message(payload: dict = Body(...), db: Session = Depends(get_db)):
+    body = payload # Capturamos el JSON directamente del Body
     
     try:
         # Navegamos por el JSON infernal de Meta para sacar el mensaje de texto
@@ -94,28 +94,19 @@ async def receive_whatsapp_message(request: Request, db: Session = Depends(get_d
                     
                     print(f"\n📥 [WHATSAPP RECIBIDO] Teléfono: {patient_phone} | Mensaje: {patient_text}")
                     
-                    # ---------------------------------------------------------
-                    # AQUÍ ESTÁ LA MAGIA: CONECTAMOS LA BASE DE DATOS Y EL LLM
-                    # ---------------------------------------------------------
-                    
-                    # 1. Buscamos al paciente en la BD usando su teléfono
-                    # (En producción real, Meta nos da el ID del mensaje, pero para MVP usamos el teléfono)
+                    # Buscamos al paciente en la BD usando su teléfono
                     patient = db.query(database.Patient).filter(database.Patient.phone == patient_phone).first()
                     
                     if patient:
-                        # 2. Le pasamos el texto a Gemini (SEUDONIMIZADO, sin nombre ni teléfono)
                         print(f"🧠 Evaluando con Gemini. Tratamiento: {patient.treatment}...")
                         triage_result = llm.evaluate_patient_response(patient.treatment, patient_text)
                         
                         print(f"📊 RESULTADO DEL TRIAJE: {triage_result}")
                         
-                        # 3. Lógica de negocio según el color
                         if triage_result == "GREEN":
                             print("🟢 ACCIÓN: Enviar mensaje pidiendo reseña en Google Maps.")
-                            # TODO: Llamada a la API de WhatsApp para enviar el link de Google
                         else:
                             print("🔴 ACCIÓN: Alerta Inmediata enviada al WhatsApp del Médico.")
-                            # TODO: Llamada a la API de WhatsApp avisando al doctor
                             
                     else:
                         print("⚠️ Paciente no encontrado en la base de datos.")
@@ -125,4 +116,3 @@ async def receive_whatsapp_message(request: Request, db: Session = Depends(get_d
     except Exception as e:
         print(f"❌ Error procesando webhook: {e}")
         return {"status": "error"}
-
