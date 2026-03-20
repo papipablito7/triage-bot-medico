@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, Integer, String, DateTime
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, Boolean
 from sqlalchemy.orm import declarative_base, sessionmaker
 from datetime import datetime, timezone
 
@@ -34,6 +34,9 @@ class Patient(Base):
     
     # Control de Ciclo de Vida: Vital para la función que borrará los datos a los 7 días.
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    #Control para no hacer Spam
+    message_sent = Column(Boolean, default=False)
 
 # 3. Instrucción para crear las tablas si no existen
 Base.metadata.create_all(bind=engine)
