@@ -11,3 +11,6 @@ __pycache__/
 
 # Base de datos local
 *.db
+
+#chuletilla
+copiar_pegar.txt
