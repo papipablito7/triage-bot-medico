@@ -8,6 +8,7 @@ import database
 import schemas
 import tasks
 import llm
+import whatsapp
 
 # Cargamos las variables del archivo .env
 load_dotenv()
@@ -104,13 +105,20 @@ async def receive_whatsapp_message(payload: dict = Body(...), db: Session = Depe
                         print(f"📊 RESULTADO DEL TRIAJE: {triage_result}")
                         
                         if triage_result == "GREEN":
-                            print("🟢 ACCIÓN: Enviar mensaje pidiendo reseña en Google Maps.")
+                            print("🟢 ACCIÓN: Código Verde. Pidiendo reseña...")
+                            mensaje_verde = "¡Nos alegra mucho saber que estás bien! 😊 Si tienes un minuto, nos ayudaría muchísimo que dejaras una reseña sobre tu experiencia en la clínica: https://g.page/r/tu-link-de-google"
+                            whatsapp.send_text_message(patient_phone, mensaje_verde)
+                            
                         else:
-                            print("🔴 ACCIÓN: Alerta Inmediata enviada al WhatsApp del Médico.")
+                            print("🔴 ACCIÓN: Código Rojo. Avisando al paciente y simulando alerta al médico...")
+                            mensaje_rojo = "Entiendo lo que me comentas. 👩‍⚕️ Acabo de derivar tu mensaje al equipo médico para que lo revisen inmediatamente. Se pondrán en contacto contigo lo antes posible."
+                            whatsapp.send_text_message(patient_phone, mensaje_rojo)
+                            
+                            # Aquí, en el futuro, pondremos el teléfono del MÉDICO para que le llegue la alerta a él.
+                            # Ej: whatsapp.send_text_message("34600X_TELEFONO_MEDICO", f"🚨 ALERTA ROJA: El paciente {patient.name} reporta complicaciones tras {patient.treatment}.")
                             
                     else:
                         print("⚠️ Paciente no encontrado en la base de datos.")
-
         return {"status": "ok"} # Siempre devolver 200 OK rápido a Meta
 
     except Exception as e:
