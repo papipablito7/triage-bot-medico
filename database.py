@@ -1,24 +1,22 @@
 import os
 import datetime
-from sqlalchemy import create_engine, Column, Integer, String, DateTime
+from sqlalchemy import create_engine, Column, Integer, String, DateTime, Boolean # <-- Añadido Boolean
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from dotenv import load_dotenv
 
 load_dotenv()
 
-# 1. Conexión segura a Neon (PostgreSQL)
+# Conexión segura a Neon (PostgreSQL)
 SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL")
 
-# Eliminamos la restricción 'check_same_thread' que era solo para SQLite
 engine = create_engine(SQLALCHEMY_DATABASE_URL)
-
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-# 2. El Modelo del Paciente (Actualizado para RGPD)
+# El Modelo del Paciente (Actualizado y corregido)
 class Patient(Base):
-    __tablename__ = "patients"
+    __tablename__ = "patients_v2" # <-- TRUCO: Cambiamos el nombre para forzar una tabla limpia
     
     id = Column(Integer, primary_key=True, index=True)
     clinic_id = Column(String, index=True)
@@ -26,8 +24,9 @@ class Patient(Base):
     phone = Column(String, unique=True, index=True)
     treatment = Column(String)
     
-    # NUEVO: Fecha de registro automática para saber cuándo borrarlos
+    message_sent = Column(Boolean, default=False) # <-- LA ARTERIA RECUPERADA
+    
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
-# 3. Crear las tablas en Neon si no existen
+# Crear las tablas en Neon si no existen
 Base.metadata.create_all(bind=engine)
