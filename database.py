@@ -1,42 +1,33 @@
-from sqlalchemy import create_engine, Column, Integer, String, DateTime, Boolean
-from sqlalchemy.orm import declarative_base, sessionmaker
-from datetime import datetime, timezone
+import os
+import datetime
+from sqlalchemy import create_engine, Column, Integer, String, DateTime
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker
+from dotenv import load_dotenv
 
-# 1. Conexión a SQLite (MVP). 
-# El día de mañana, cambiaremos esta string por "postgresql://usuario:password@host/db" y listo.
-SQLALCHEMY_DATABASE_URL = "sqlite:///./triage.db"
+load_dotenv()
 
-# connect_args={"check_same_thread": False} es necesario solo para SQLite en FastAPI
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
-)
+# 1. Conexión segura a Neon (PostgreSQL)
+SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL")
 
-# Sesión de la base de datos
+# Eliminamos la restricción 'check_same_thread' que era solo para SQLite
+engine = create_engine(SQLALCHEMY_DATABASE_URL)
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-# 2. Definición de la Tabla de Pacientes
+# 2. El Modelo del Paciente (Actualizado para RGPD)
 class Patient(Base):
     __tablename__ = "patients"
-
-    # ID Interno Seudonimizado: Este número es lo ÚNICO que identificará al paciente ante el LLM.
+    
     id = Column(Integer, primary_key=True, index=True)
-    
-    # Arquitectura Multi-tenant: Para separar los pacientes del "Dentista A" de los del "Fisio B"
-    clinic_id = Column(String, index=True) 
-    
-    # Datos Sensibles (RGPD): NUNCA se enviarán a OpenAI. Se usan solo para enviar el WhatsApp inicial.
+    clinic_id = Column(String, index=True)
     name = Column(String)
-    phone = Column(String)
-    
-    # Contexto Médico
+    phone = Column(String, unique=True, index=True)
     treatment = Column(String)
     
-    # Control de Ciclo de Vida: Vital para la función que borrará los datos a los 7 días.
-    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    # NUEVO: Fecha de registro automática para saber cuándo borrarlos
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
-    #Control para no hacer Spam
-    message_sent = Column(Boolean, default=False)
-
-# 3. Instrucción para crear las tablas si no existen
+# 3. Crear las tablas en Neon si no existen
 Base.metadata.create_all(bind=engine)

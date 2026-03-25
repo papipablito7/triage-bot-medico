@@ -9,6 +9,8 @@ import schemas
 import tasks
 import llm
 import whatsapp
+from apscheduler.schedulers.background import BackgroundScheduler
+from datetime import datetime, timedelta
 
 # Cargamos las variables del archivo .env
 load_dotenv()
@@ -34,6 +36,33 @@ async def lifespan(app: FastAPI):
 
 # Pasamos el lifespan a FastAPI
 app = FastAPI(title="Bot Médico de Triaje B2B", lifespan=lifespan)
+
+# ==========================================
+# ROBOT BARREDOR (CUMPLIMIENTO RGPD - 7 DÍAS)
+# ==========================================
+def delete_old_patients():
+    """Busca y destruye pacientes con más de 7 días de antigüedad"""
+    db = database.SessionLocal()
+    try:
+        limit_date = datetime.utcnow() - timedelta(days=7)
+        # Ejecuta el borrado en PostgreSQL
+        deleted_count = db.query(database.Patient).filter(database.Patient.created_at < limit_date).delete()
+        db.commit()
+        print(f"🧹 [RGPD] Limpieza completada: {deleted_count} expedientes antiguos eliminados permanentemente.")
+    except Exception as e:
+        print(f"❌ Error en limpieza RGPD: {e}")
+    finally:
+        db.close()
+
+# Al encender el servidor, arranca el reloj del robot
+@app.on_event("startup")
+def start_scheduler():
+    scheduler = BackgroundScheduler()
+    # Se ejecuta todos los días a las 03:00 AM (hora de poca carga en servidores)
+    scheduler.add_job(delete_old_patients, 'cron', hour=3, minute=0)
+    scheduler.start()
+    print("🛡️ Escudo RGPD activado: Borrado automático a las 03:00 AM.")
+# ==========================================
 
 def get_db():
     db = database.SessionLocal()
