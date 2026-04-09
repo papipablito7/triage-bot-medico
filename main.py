@@ -1,22 +1,20 @@
 import os
 from fastapi import FastAPI, Depends, Request, Response, Query, Body
+from fastapi.middleware.cors import CORSMiddleware # NUEVO: Importamos el portero CORS
 from sqlalchemy.orm import Session
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
-from dotenv import load_dotenv # NUEVO
+from dotenv import load_dotenv 
 import database
 import schemas
 import tasks
 import llm
 import whatsapp
-from apscheduler.schedulers.background import BackgroundScheduler
 from datetime import datetime, timedelta
 
 # Cargamos las variables del archivo .env
 load_dotenv()
 WHATSAPP_VERIFY_TOKEN = os.getenv("WHATSAPP_VERIFY_TOKEN")
-
-# ... (Aquí mantienes intacto tu lifespan, tu get_db, tu GET / y tu POST /patients/) ...
 
 # 1. Configuramos el Motor de Tiempo (APScheduler)
 @asynccontextmanager
@@ -36,6 +34,18 @@ async def lifespan(app: FastAPI):
 
 # Pasamos el lifespan a FastAPI
 app = FastAPI(title="Bot Médico de Triaje B2B", lifespan=lifespan)
+
+# ==========================================
+# NUEVO: ABRIMOS LAS PUERTAS (CORS) AL DASHBOARD
+# ==========================================
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"], # Permite que cualquier web (Localhost o Vercel) envíe datos
+    allow_credentials=True,
+    allow_methods=["*"], # Permite métodos POST, GET, etc.
+    allow_headers=["*"],
+)
+# ==========================================
 
 # ==========================================
 # ROBOT BARREDOR (CUMPLIMIENTO RGPD - 7 DÍAS)
