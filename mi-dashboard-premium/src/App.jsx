@@ -1,51 +1,85 @@
 import React, { useState } from 'react';
-// Importamos solo lo que usamos para evitar errores
-import { UserPlus, Database, Clock, CheckCircle2, Calendar, Users, Send } from 'lucide-react';
+import { UserPlus, Database, Clock, CheckCircle2, Calendar, Users, Send, Loader2 } from 'lucide-react';
 
 export default function MedicalDashboard() {
-  // Fecha de hoy para las comparaciones
   const hoyStr = new Date().toLocaleDateString('es-ES');
 
-  // Datos iniciales
+  // Estado inicial
   const [pacientes, setPacientes] = useState([
     { id: 1, nombre: "Juan Pérez", telefonoFull: "34600000001", procedimiento: "Rinoplastia", registro: "23/03/2026", activacion: hoyStr, enviado: true },
     { id: 2, nombre: "María García", telefonoFull: "34600000002", procedimiento: "Aumento de pecho", registro: "23/03/2026", activacion: hoyStr, enviado: true },
-    { id: 3, nombre: "Carlos Ruiz", telefonoFull: "34600000003", procedimiento: "Liposucción", registro: "25/03/2026", activacion: "27/03/2026", enviado: false },
   ]);
 
   const [nuevoPaciente, setNuevoPaciente] = useState({
     nombre: '', prefijo: '34', telefono: '', procedimiento: ''
   });
 
-  // Cálculos automáticos
+  // NUEVO: Estado para saber si estamos enviando datos a Render
+  const [cargando, setCargando] = useState(false);
+
   const enviadosHoy = pacientes.filter(p => p.enviado && p.activacion === hoyStr).length;
   const pendientes = pacientes.filter(p => !p.enviado).length;
 
-  const registrar = (e) => {
+  // NUEVA LÓGICA DE CONEXIÓN AL BACKEND
+  const registrar = async (e) => {
     e.preventDefault();
     if (!nuevoPaciente.nombre || !nuevoPaciente.telefono) return;
 
-    const fechaHoy = new Date();
-    const fechaActivacionObj = new Date();
-    fechaActivacionObj.setDate(fechaHoy.getDate() + 2);
+    setCargando(true); // Cambiamos el botón a modo "Cargando"
 
-    const entry = {
-      id: Date.now(),
-      nombre: nuevoPaciente.nombre,
-      telefonoFull: `${nuevoPaciente.prefijo}${nuevoPaciente.telefono}`,
-      procedimiento: nuevoPaciente.procedimiento || "Consulta General",
-      registro: fechaHoy.toLocaleDateString('es-ES'),
-      activacion: fechaActivacionObj.toLocaleDateString('es-ES'),
-      enviado: false
+    const telefonoCompleto = `${nuevoPaciente.prefijo}${nuevoPaciente.telefono}`;
+    
+    // Empaquetamos los datos EXACTAMENTE como los pide tu Backend en Python
+    const datosParaElBot = {
+      clinic_id: "clinica_demo", 
+      name: nuevoPaciente.nombre,
+      phone: telefonoCompleto,
+      treatment: nuevoPaciente.procedimiento || "Consulta General"
     };
 
-    setPacientes([entry, ...pacientes]);
-    setNuevoPaciente({ nombre: '', prefijo: '34', telefono: '', procedimiento: '' });
+    try {
+      // 🚀 EL DISPARO HACIA RENDER
+      const respuesta = await fetch('https://triage-bot-medico.onrender.com/patients/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(datosParaElBot)
+      });
+
+      if (respuesta.ok) {
+        // Si Render dice que OK, lo mostramos en nuestra tabla local
+        const data = await respuesta.json();
+        const fechaHoy = new Date();
+        const fechaActivacionObj = new Date();
+        fechaActivacionObj.setDate(fechaHoy.getDate() + 2);
+
+        const entry = {
+          id: data.internal_id || Date.now(),
+          nombre: nuevoPaciente.nombre,
+          telefonoFull: telefonoCompleto,
+          procedimiento: nuevoPaciente.procedimiento || "Consulta General",
+          registro: fechaHoy.toLocaleDateString('es-ES'),
+          activacion: fechaActivacionObj.toLocaleDateString('es-ES'),
+          enviado: false
+        };
+
+        setPacientes([entry, ...pacientes]);
+        setNuevoPaciente({ nombre: '', prefijo: '34', telefono: '', procedimiento: '' });
+        alert("✅ Paciente registrado en la base de datos del Bot correctamente.");
+      } else {
+        alert("❌ Error del servidor. Revisa los logs de Render.");
+      }
+    } catch (error) {
+      console.error("Error de red:", error);
+      alert("❌ No se pudo conectar con Render. ¿Está el servidor encendido?");
+    } finally {
+      setCargando(false); // Devolvemos el botón a la normalidad
+    }
   };
 
   return (
     <div className="flex h-screen bg-gray-50 text-gray-900 font-sans">
-      {/* Sidebar */}
       <aside className="w-64 bg-slate-900 text-white p-6 hidden md:block">
         <div className="flex items-center gap-3 mb-8 pb-6 border-b border-slate-800">
           <Database className="text-blue-400" />
@@ -56,11 +90,9 @@ export default function MedicalDashboard() {
         </div>
       </aside>
 
-      {/* Main Content */}
       <main className="flex-1 p-8 overflow-y-auto">
         <div className="max-w-5xl mx-auto space-y-8">
           
-          {/* Stats */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm">
               <Send className="text-emerald-500 mb-2" />
@@ -80,7 +112,6 @@ export default function MedicalDashboard() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Form */}
             <div className="bg-white p-6 rounded-3xl shadow-lg border border-gray-100">
               <h3 className="font-bold text-lg mb-6">Añadir Paciente</h3>
               <form onSubmit={registrar} className="space-y-4">
@@ -89,6 +120,7 @@ export default function MedicalDashboard() {
                   placeholder="Nombre" 
                   value={nuevoPaciente.nombre}
                   onChange={e => setNuevoPaciente({...nuevoPaciente, nombre: e.target.value})}
+                  disabled={cargando}
                 />
                 <div className="flex gap-2">
                   <input 
@@ -96,27 +128,40 @@ export default function MedicalDashboard() {
                     placeholder="34" 
                     value={nuevoPaciente.prefijo}
                     onChange={e => setNuevoPaciente({...nuevoPaciente, prefijo: e.target.value})}
+                    disabled={cargando}
                   />
                   <input 
-                    className="flex-1 p-3 bg-gray-50 border border-gray-200 rounded-xl"
+                    className="flex-1 p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:border-blue-500"
                     placeholder="Teléfono" 
                     value={nuevoPaciente.telefono}
                     onChange={e => setNuevoPaciente({...nuevoPaciente, telefono: e.target.value})}
+                    disabled={cargando}
                   />
                 </div>
                 <input 
-                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl"
-                  placeholder="Procedimiento" 
+                  className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:border-blue-500"
+                  placeholder="Procedimiento (Ej: Rinoplastia)" 
                   value={nuevoPaciente.procedimiento}
                   onChange={e => setNuevoPaciente({...nuevoPaciente, procedimiento: e.target.value})}
+                  disabled={cargando}
                 />
-                <button className="w-full bg-slate-900 text-white font-bold py-3 rounded-xl hover:bg-blue-600 transition-all">
-                  Guardar Datos
+                
+                {/* BOTÓN MÁGICO */}
+                <button 
+                  type="submit"
+                  disabled={cargando}
+                  className={`w-full font-bold py-3 rounded-xl transition-all flex justify-center items-center gap-2
+                    ${cargando ? 'bg-slate-400 text-slate-100 cursor-not-allowed' : 'bg-slate-900 text-white hover:bg-blue-600'}`}
+                >
+                  {cargando ? (
+                    <><Loader2 className="animate-spin" size={20} /> Conectando...</>
+                  ) : (
+                    'Guardar y Programar Bot'
+                  )}
                 </button>
               </form>
             </div>
 
-            {/* Table */}
             <div className="lg:col-span-2 bg-white rounded-3xl border border-gray-200 overflow-hidden shadow-sm">
               <table className="w-full text-left">
                 <thead className="bg-gray-50 text-[10px] uppercase text-gray-400 font-bold">
